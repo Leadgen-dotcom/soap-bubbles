@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Infinite Artistic Brainstorm</title>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.js"></script>
+    <style>
+        body { 
+            margin: 0; padding: 0; overflow: hidden; 
+            background: url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1920&q=80') no-repeat center center fixed;
+            background-size: cover;
+            background-color: #f0f8ff;
+            cursor: none; 
+            font-family: 'Caveat', cursive;
+        }
+        #controls {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 9999;
+            background: rgba(255, 255, 255, 0.4); backdrop-filter: blur(15px);
+            padding: 10px 25px; border-radius: 30px;
+            display: flex; gap: 10px; align-items: center;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        input { 
+            padding: 8px 18px; border: none; border-radius: 15px; 
+            background: white; width: 220px; outline: none; font-size: 20px;
+            font-family: 'Caveat', cursive;
+        }
+        button { 
+            padding: 8px 25px; background: linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%); 
+            border: none; border-radius: 15px; cursor: pointer; 
+            font-family: 'Caveat', cursive; font-size: 20px; font-weight: bold;
+        }
+        button:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+
+<div id="controls">
+    <input type="text" id="ideaInput" placeholder="Твоя идея...">
+    <button id="addBtn">Создать</button>
+</div>
+
+<script>
+let bubbles = [];
+let sparks = [];
+let fallenTexts = [];
+let waveOffset = 0;
+
+function setup() {
+    createCanvas(windowWidth, windowHeight);
+    colorMode(HSB, 360, 100, 100, 100);
+    document.getElementById('addBtn').onclick = addIdea;
+    textFont('Caveat');
+    textStyle(BOLD);
+}
+
+function draw() {
+    clear(); 
+    drawWaves();
+
+    // Обработка пузырей
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+        bubbles[i].update();
+        bubbles[i].display();
+        for (let j = i - 1; j >= 0; j--) {
+            bubbles[i].checkCollision(bubbles[j]);
+        }
+    }
+
+    // Искры
+    for (let i = sparks.length - 1; i >= 0; i--) {
+        sparks[i].update();
+        sparks[i].display();
+        if (sparks[i].isDead()) sparks.splice(i, 1);
+    }
+
+    // Упавшие тексты
+    for (let ft of fallenTexts) {
+        ft.update();
+        ft.display();
+    }
+
+    drawSteelNeedle();
+}
+
+function mousePressed() {
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+        let b = bubbles[i];
+        if (dist(mouseX, mouseY, b.pos.x, b.pos.y) < b.radius) {
+            popBubble(i);
+            return;
+        }
+    }
+    for (let i = fallenTexts.length - 1; i >= 0; i--) {
+        let ft = fallenTexts[i];
+        if (dist(mouseX, mouseY, ft.pos.x, ft.pos.y) < 50 && ft.isLanded) {
+            reviveText(i);
+            return;
+        }
+    }
+}
+
+function popBubble(index) {
+    let b = bubbles[index];
+    for (let i = 0; i < 20; i++) sparks.push(new Spark(b.pos.x, b.pos.y, b.baseHue));
+    fallenTexts.push(new FallenText(b.pos.x, b.pos.y, b.text, b.baseHue));
+    bubbles.splice(index, 1);
+}
+
+function reviveText(index) {
+    let ft = fallenTexts[index];
+    textSize(28);
+    let r = max(textWidth(ft.text) / 1.5 + 40, 65);
+    let b = new Bubble(ft.pos.x, ft.pos.y - 20, ft.text, r);
+    b.vel = p5.Vector.random2D().mult(3); // Случайный вектор при возрождении
+    bubbles.push(b);
+    fallenTexts.splice(index, 1);
+}
+
+function addIdea() {
+    let input = document.getElementById('ideaInput');
+    let val = input.value.trim();
+    if (val !== "") {
+        textSize(28);
+        let r = max(textWidth(val) / 1.5 + 40, 65);
+        let b = new Bubble(random(width*0.2, width*0.8), random(height*0.3, height*0.7), val, r);
+        bubbles.push(b);
+        input.value = "";
+    }
+}
+
+function drawWaves() {
+    noStroke(); fill(200, 10, 100, 15);
+    beginShape(); vertex(0, height);
+    for (let x = 0; x <= width; x += 50) {
+        let y = height - 80 + sin(x * 0.005 + waveOffset) * 15;
+        curveVertex(x, y);
+    }
+    vertex(width, height); endShape(CLOSE);
+    waveOffset += 0.01;
+}
+
+function drawSteelNeedle() {
+    push();
+    translate(mouseX, mouseY);
+    rotate(-QUARTER_PI);
+    for(let i = 0; i < 4; i++) {
+        stroke(0, 0, 20 + i*20);
+        strokeWeight(4-i);
+        line(0, 5, 0, 35);
+    }
+    fill(0, 0, 15); noStroke();
+    triangle(-1.5, 5, 1.5, 5, 0, -2); // Острие
+    noFill(); stroke(0, 0, 80); strokeWeight(1);
+    ellipse(0, 38, 6, 9); // Ушко
+    pop();
+}
+
+class Bubble {
+    constructor(x, y, text, r) {
+        this.pos = createVector(x, y);
+        this.vel = p5.Vector.random2D().mult(random(1, 3)); // Движение в любую сторону
+        this.radius = r;
+        this.text = text;
+        this.baseHue = random(360);
+        this.noiseOff = random(1000);
+    }
+
+    update() {
+        // Добавляем случайное завихрение, чтобы траектория была живой
+        let steer = p5.Vector.random2D().mult(0.1);
+        this.vel.add(steer);
+        this.vel.limit(2.5); // Ограничение максимальной скорости
+
+        // Поддерживаем минимальную скорость, чтобы не зависали
+        if (this.vel.mag() < 0.8) {
+            this.vel.setMag(0.8);
+        }
+
+        this.pos.add(this.vel);
+
+        // ОТСКОК ОТ КРАЕВ (с коррекцией позиции, чтобы не залипали)
+        if (this.pos.x < this.radius) {
+            this.pos.x = this.radius;
+            this.vel.x *= -1;
+        }
+        if (this.pos.x > width - this.radius) {
+            this.pos.x = width - this.radius;
+            this.vel.x *= -1;
+        }
+        if (this.pos.y < this.radius) {
+            this.pos.y = this.radius;
+            this.vel.y *= -1;
+        }
+        if (this.pos.y > height - this.radius - 30) { // Чуть выше "волн"
+            this.pos.y = height - this.radius - 30;
+            this.vel.y *= -1;
+        }
+    }
+
+    checkCollision(other) {
+        let d = dist(this.pos.x, this.pos.y, other.pos.x, other.pos.y);
+        if (d < this.radius + other.radius) {
+            let f = p5.Vector.sub(this.pos, other.pos).setMag(0.2);
+            this.vel.add(f); other.vel.sub(f);
+        }
+    }
+
+    display() {
+        push(); translate(this.pos.x, this.pos.y);
+        let h = (this.baseHue + frameCount * 0.4) % 360;
+        
+        noFill(); strokeWeight(2.5);
+        for(let i = 0; i < 5; i++) {
+            stroke(h, 40, 100, 30 - i * 6);
+            beginShape();
+            for (let a = 0; a < TWO_PI; a += 0.1) {
+                let dr = (this.radius - i*2) + map(noise(this.noiseOff + cos(a), sin(a) + frameCount*0.015), 0, 1, -4, 4);
+                vertex(dr * cos(a), dr * sin(a));
+            }
+            endShape(CLOSE);
+        }
+        
+        fill(h, 90, 30); textAlign(CENTER, CENTER); textSize(28);
+        text(this.text, 0, 0);
+        pop();
+        this.noiseOff += 0.005;
+    }
+}
+
+class Spark {
+    constructor(x, y, h) {
+        this.pos = createVector(x, y);
+        this.vel = p5.Vector.random2D().mult(random(3, 8));
+        this.life = 100;
+        this.h = h;
+    }
+    update() { this.pos.add(this.vel); this.life -= 4; }
+    display() {
+        noStroke(); fill(this.h, 70, 100, this.life);
+        ellipse(this.pos.x, this.pos.y, random(2, 5));
+    }
+    isDead() { return this.life <= 0; }
+}
+
+class FallenText {
+    constructor(x, y, text, h) {
+        this.pos = createVector(x, y);
+        this.text = text;
+        this.hue = h;
+        this.groundY = height - 40 - random(20);
+        this.isLanded = false;
+        this.vY = 3;
+    }
+    update() {
+        if (!this.isLanded) {
+            this.pos.y += this.vY;
+            if (this.pos.y >= this.groundY) {
+                this.pos.y = this.groundY;
+                this.isLanded = true;
+            }
+        }
+    }
+    display() {
+        push(); textAlign(CENTER, CENTER);
+        if (this.isLanded && dist(mouseX, mouseY, this.pos.x, this.pos.y) < 60) {
+            fill(this.hue, 20, 100, 30);
+            ellipse(this.pos.x, this.pos.y, textWidth(this.text) + 30, 35);
+        }
+        fill(this.hue, 100, 15, 90); textSize(26);
+        text(this.text, this.pos.x, this.pos.y);
+        pop();
+    }
+}
+
+function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+</script>
+</body>
+</html>
